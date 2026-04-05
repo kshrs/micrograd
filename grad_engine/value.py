@@ -5,20 +5,48 @@ class Value:
         self._prev = set(_children)
         self._op = _op
         self.label = label if label != '' else "data"
+        self._backward = lambda: None
 
     def __add__(self, other):
-        return Value(self.val + other.val, (self, other), '+')
+        other = other if isinstance(other, Value) else Value(other)
+        out = Value(self.val + other.val, (self, other), '+')
+
+        def _backward():
+            self.grad += 1.0 * out.grad
+            other.grad += 1.0 * out.grad
+
+        out._backward = _backward
+
+        return out
 
     def __mul__(self, other):
-        return Value(self.val * other.val, (self, other), '*')
+        other = other if isinstance(other, Value) else Value(other)
+        out = Value(self.val * other.val, (self, other), '*')
 
-    def __div__(self, other):
-        if other.val == 0.0:
-            return None
-        return Value(self.val / other.val, (self, other), '/')
+        def _backward():
+            self.grad += other.val * out.grad
+            other.grad += self.val * out.grad
 
-    def __sub__(self, other):
-        return Value(self.val - other.val, (self, other), '-')
+        out._backward = _backward
+
+        return out
+
+
+    def backward(self):
+        topo = []
+        visited = set()
+        def build_topo(node):
+            if node not in visited:
+                visited.add(node)
+                for child in node._prev:
+                    build_topo(child)
+                topo.append(node)
+        build_topo(self)
+
+        self.grad = 1
+        for node in reversed(topo):
+            node._backward()
+
 
     def __repr__(self):
         return f"Value({self.label}: {self.val})"
